@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""
+Look up lines from the Iliad by book and line number.
+
+Usage:
+  iliad-lookup 15 420          # Single line
+  iliad-lookup 15 418-426      # Line range
+  iliad-lookup 15 420 -c 5     # Line 420 with 5 lines of context
+  iliad-lookup --search "sand castle"  # Search across all books
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).parent
+
+def load_book(book_num):
+    """Load a parsed book file."""
+    path = SCRIPT_DIR / f"iliad-{book_num:02d}.txt"
+    if not path.exists():
+        return None
+    lines = {}
+    for line in path.read_text().splitlines():
+        if ': ' in line:
+            ref, text = line.split(': ', 1)
+            lines[ref] = text
+    return lines
+
+def lookup_lines(book_num, start_line, end_line=None, context=0):
+    """Look up specific lines from a book."""
+    book = load_book(book_num)
+    if not book:
+        print(f"Book {book_num} not found. Run parse_iliad.py {book_num} first.", file=sys.stderr)
+        return None
+
+    if end_line is None:
+        end_line = start_line
+
+    # Adjust for context
+    start_line = max(1, start_line - context)
+    end_line = end_line + context
+
+    results = []
+    for line_num in range(start_line, end_line + 1):
+        ref = f"{book_num}.{line_num:03d}"
+        if ref in book:
+            results.append(f"{ref}: {book[ref]}")
+
+    return '\n'.join(results) if results else None
+
+def search_all_books(pattern):
+    """Search for a pattern across all books."""
+    import re
+    pattern_re = re.compile(pattern, re.IGNORECASE)
+    results = []
+
+    for book_num in range(1, 25):
+        book = load_book(book_num)
+        if not book:
+            continue
+        for ref, text in book.items():
+            if pattern_re.search(text):
+                results.append(f"{ref}: {text}")
+
+    return '\n'.join(results) if results else None
+
+def main():
+    parser = argparse.ArgumentParser(description='Look up lines from the Iliad')
+    parser.add_argument('book', nargs='?', type=int, help='Book number (1-24)')
+    parser.add_argument('lines', nargs='?', help='Line number or range (e.g., 420 or 418-426)')
+    parser.add_argument('-c', '--context', type=int, default=0, help='Lines of context around match')
+    parser.add_argument('-s', '--search', help='Search for pattern across all books')
+
+    args = parser.parse_args()
+
+    if args.search:
+        result = search_all_books(args.search)
+        if result:
+            print(result)
+        else:
+            print(f"No matches for '{args.search}'", file=sys.stderr)
+        return
+
+    if not args.book or not args.lines:
+        parser.print_help()
+        sys.exit(1)
+
+    # Parse line range
+    if '-' in args.lines:
+        start, end = map(int, args.lines.split('-'))
+    else:
+        start = end = int(args.lines)
+
+    result = lookup_lines(args.book, start, end, args.context)
+    if result:
+        print(result)
+    else:
+        print(f"Lines not found", file=sys.stderr)
+
+if __name__ == '__main__':
+    main()

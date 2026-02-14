@@ -1,0 +1,9 @@
+# Parsed Iliad text files (copyrighted Fagles translation)
+iliad-*.txt
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
